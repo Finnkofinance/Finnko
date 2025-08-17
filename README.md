@@ -1,0 +1,2 @@
+# Finnko
+Projeto doido
