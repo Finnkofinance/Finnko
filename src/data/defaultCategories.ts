@@ -54,46 +54,89 @@ export const GLOBAL_CATEGORIES: GlobalCategory[] = [
 
 // Function to ensure global categories exist in database
 export const ensureGlobalCategoriesExist = async (): Promise<void> => {
-  console.log('🔧 Verificando se categorias globais existem...')
+  console.log('🔧 GARANTINDO categorias globais existam...')
 
   try {
-    // Check if global categories already exist
+    // First, check if we already have 33 categories
     const { data: existingGlobalCategories, error: checkError } = await supabase
       .from('categoria')
-      .select('id, nome')
+      .select('id, nome, tipo')
       .is('user_id', null)
-      .limit(5)
 
     if (checkError) {
       console.warn('❌ Erro ao verificar categorias globais:', checkError.message)
+      // Continue with insertion anyway
+    }
+
+    const existingCount = existingGlobalCategories?.length || 0
+    console.log(`📊 Encontradas ${existingCount} categorias globais existentes`)
+
+    // If we already have 33 categories, we're good
+    if (existingCount >= 33) {
+      console.log('✅ Todas as 33 categorias globais já existem!')
+      console.log('📝 Tipos:', [...new Set(existingGlobalCategories?.map(c => c.tipo) || [])])
       return
     }
 
-    console.log(`📊 Encontradas ${existingGlobalCategories?.length || 0} categorias globais existentes`)
+    console.log(`🔄 INSERINDO ${GLOBAL_CATEGORIES.length} categorias globais...`)
+    console.log('📝 Primeiras categorias:', GLOBAL_CATEGORIES.slice(0, 3).map(c => `${c.nome} (${c.tipo})`))
 
-    // If global categories already exist, don't insert again
-    if (existingGlobalCategories && existingGlobalCategories.length > 0) {
-      console.log('✅ Categorias globais já existem:', existingGlobalCategories.map(c => c.nome))
-      return
-    }
-
-    console.log(`🔄 Inserindo ${GLOBAL_CATEGORIES.length} categorias globais...`)
-    console.log('📝 Categorias a inserir:', GLOBAL_CATEGORIES.slice(0, 3).map(c => c.nome), '...')
-
-    // Insert all global categories
-    const { error: insertError } = await supabase
+    // Use upsert to avoid conflicts
+    const { data: insertedData, error: insertError } = await supabase
       .from('categoria')
-      .insert(GLOBAL_CATEGORIES)
+      .upsert(GLOBAL_CATEGORIES, { 
+        onConflict: 'id',
+        ignoreDuplicates: true 
+      })
+      .select()
 
     if (insertError) {
       console.error('❌ Erro ao inserir categorias globais:', insertError.message)
-      console.error('Detalhes do erro:', insertError)
+      console.error('Detalhes completos:', insertError)
+      
+      // Try one by one if batch fails
+      console.log('🔄 Tentando inserir uma por uma...')
+      let successCount = 0
+      
+      for (const categoria of GLOBAL_CATEGORIES) {
+        try {
+          const { error: singleError } = await supabase
+            .from('categoria')
+            .upsert(categoria, { onConflict: 'id', ignoreDuplicates: true })
+            
+          if (!singleError) {
+            successCount++
+          } else {
+            console.warn(`⚠️ Falha ao inserir ${categoria.nome}:`, singleError.message)
+          }
+        } catch (err) {
+          console.warn(`⚠️ Erro ao inserir ${categoria.nome}:`, err)
+        }
+      }
+      
+      console.log(`✅ ${successCount}/${GLOBAL_CATEGORIES.length} categorias inseridas individualmente`)
     } else {
-      console.log(`✅ ${GLOBAL_CATEGORIES.length} categorias globais inseridas com sucesso!`)
+      console.log(`✅ ${insertedData?.length || GLOBAL_CATEGORIES.length} categorias globais inseridas com sucesso!`)
       console.log('🎉 Categorias disponíveis para todos os usuários!')
     }
+
+    // Verify insertion
+    const { data: finalCheck } = await supabase
+      .from('categoria')
+      .select('id, nome, tipo')
+      .is('user_id', null)
+
+    console.log(`🔍 VERIFICAÇÃO FINAL: ${finalCheck?.length || 0} categorias globais no banco`)
+    console.log('📊 Distribuição por tipo:', Object.entries(
+      finalCheck?.reduce((acc, cat) => {
+        acc[cat.tipo] = (acc[cat.tipo] || 0) + 1
+        return acc
+      }, {} as Record<string, number>) || {}
+    ))
+
   } catch (err) {
-    console.error('💥 Erro inesperado ao garantir categorias globais:', err)
+    console.error('💥 Erro crítico ao garantir categorias globais:', err)
+    throw new Error(`Falha crítica nas categorias globais: ${err}`)
   }
 }
 

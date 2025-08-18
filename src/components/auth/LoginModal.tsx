@@ -66,33 +66,54 @@ const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose }) => {
     setError(null)
     setSuccess(null)
 
+    console.log(`🔄 Iniciando ${mode} para:`, email)
+
     try {
       if (mode === 'login') {
         const { error } = await signIn(email, password)
         if (error) {
-          setError('Email ou senha incorretos')
+          console.error('❌ Erro de login:', error.message)
+          setError(error.message || 'Email ou senha incorretos')
         } else {
-          onClose()
+          console.log('✅ Login bem-sucedido!')
+          setSuccess('Login realizado com sucesso!')
+          setTimeout(() => onClose(), 1000)
         }
       } else if (mode === 'register') {
         const { error } = await signUp(email, password)
         if (error) {
-          setError(`Erro ao criar conta: ${error.message}`)
+          console.error('❌ Erro de cadastro:', error.message)
+          // Tratar erros específicos
+          if (error.message.includes('User already registered')) {
+            setError('Este email já está cadastrado. Tente fazer login.')
+          } else if (error.message.includes('Password should be at least')) {
+            setError('A senha deve ter pelo menos 6 caracteres.')
+          } else if (error.message.includes('Invalid API key')) {
+            setError('Erro de configuração. Verifique as credenciais do Supabase.')
+          } else {
+            setError(`Erro ao criar conta: ${error.message}`)
+          }
         } else {
-          setSuccess('Conta criada com sucesso! Verifique seu email para confirmar.')
+          console.log('✅ Cadastro bem-sucedido!')
+          setSuccess('Conta criada com sucesso! Você já pode fazer login.')
           setMode('login')
+          setPassword('')
+          setConfirmPassword('')
         }
       } else if (mode === 'reset') {
         const { error } = await resetPassword(email)
         if (error) {
+          console.error('❌ Erro no reset:', error.message)
           setError(`Erro ao enviar email: ${error.message}`)
         } else {
+          console.log('✅ Reset enviado!')
           setSuccess('Email de recuperação enviado! Verifique sua caixa de entrada.')
           setMode('login')
         }
       }
     } catch (err) {
-      setError('Erro inesperado. Tente novamente.')
+      console.error('💥 Erro inesperado:', err)
+      setError('Erro inesperado. Verifique sua conexão e tente novamente.')
     } finally {
       setLoading(false)
     }

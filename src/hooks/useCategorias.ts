@@ -28,17 +28,22 @@ export const useCategorias = (): UseCategoriasReturn => {
 
     try {
       setError(null)
-      console.log('🔄 Buscando categorias do usuário...')
+      console.log('🔄 Buscando categorias do usuário:', user.email)
 
-      // First ensure global categories exist
+      // First ensure global categories exist - FORCE INSERT
+      console.log('🔧 Garantindo que categorias globais existam...')
       await ensureGlobalCategoriesExist()
+
+      // Add a small delay to ensure categories are inserted
+      await new Promise(resolve => setTimeout(resolve, 500))
 
       // Fetch both user categories and global categories
       const { data, error: fetchError } = await supabase
         .from('categoria')
         .select('*')
         .or(`user_id.eq.${user.id},user_id.is.null`)
-        .order('nome')
+        .order('tipo', { ascending: true })
+        .order('nome', { ascending: true })
 
       if (fetchError) {
         console.error('❌ Erro ao buscar categorias:', fetchError.message)
@@ -46,8 +51,32 @@ export const useCategorias = (): UseCategoriasReturn => {
         return
       }
 
-      console.log(`✅ ${data?.length || 0} categorias carregadas`)
-      setCategorias(data || [])
+      console.log(`✅ ${data?.length || 0} categorias carregadas para ${user.email}`)
+      console.log('📊 Tipos encontrados:', [...new Set(data?.map(c => c.tipo) || [])])
+      
+      // If we still don't have categories, something is wrong
+      if (!data || data.length === 0) {
+        console.warn('⚠️ Nenhuma categoria encontrada! Tentando inserir novamente...')
+        await ensureGlobalCategoriesExist()
+        
+        // Try fetching again
+        const { data: retryData, error: retryError } = await supabase
+          .from('categoria')
+          .select('*')
+          .or(`user_id.eq.${user.id},user_id.is.null`)
+          .order('tipo', { ascending: true })
+          .order('nome', { ascending: true })
+          
+        if (!retryError && retryData) {
+          console.log(`✅ RETRY: ${retryData.length} categorias carregadas`)
+          setCategorias(retryData)
+        } else {
+          console.error('❌ RETRY falhou:', retryError?.message)
+          setCategorias([])
+        }
+      } else {
+        setCategorias(data)
+      }
     } catch (err) {
       console.error('💥 Erro inesperado ao buscar categorias:', err)
       setError('Erro inesperado ao carregar categorias')
